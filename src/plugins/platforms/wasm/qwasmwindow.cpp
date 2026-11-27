@@ -231,7 +231,7 @@ void QWasmWindow::injectMouseReleased(const QPoint &local, const QPoint &global,
 
 int QWasmWindow::titleHeight() const
 {
-    return 18. * (qreal(qt_defaultDpiX()) / 96.0);//dpiScaled(18.);
+    return qRound(28.0 * (qreal(qt_defaultDpiX()) / 96.0));
 }
 
 int QWasmWindow::borderWidth() const

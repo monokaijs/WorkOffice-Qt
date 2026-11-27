@@ -39,6 +39,7 @@
 #include <QtGui/qopengltextureblitter.h>
 #include <QtGui/qoffscreensurface.h>
 #include <QtGui/qpainter.h>
+#include <QtGui/qfontmetrics.h>
 #include <private/qpixmapcache_p.h>
 
 #include <private/qguiapplication_p.h>
@@ -408,8 +409,7 @@ QWasmCompositor::QWasmTitleBarOptions QWasmCompositor::makeTitleBarOptions(const
     else
         titleBarOptions.palette.setCurrentColorGroup(QPalette::Inactive);
 
-    if (window->activeSubControl() != QWasmCompositor::SC_None)
-        titleBarOptions.subControls = window->activeSubControl();
+    titleBarOptions.pressed = window->activeSubControl();
 
     if (!window->window()->title().isEmpty())
         titleBarOptions.titleBarOptionsString = window->window()->title();
@@ -426,17 +426,12 @@ void QWasmCompositor::drawWindowDecorations(QOpenGLTextureBlitter *blitter, QWas
     QImage image(QSize(width * dpr, height * dpr), QImage::Format_RGB32);
     image.setDevicePixelRatio(dpr);
     QPainter painter(&image);
-    painter.fillRect(QRect(0, 0, width, height), painter.background());
+    const QRect frame(0, 0, width, height);
+    painter.fillRect(frame, QColor(247, 248, 250));
+    painter.setPen(QColor(151, 163, 180));
+    painter.drawRect(frame.adjusted(0, 0, -1, -1));
 
-    QWasmTitleBarOptions titleBarOptions = makeTitleBarOptions(window);
-
-    drawTitlebarWindow(titleBarOptions, &painter);
-
-    QWasmFrameOptions frameOptions;
-    frameOptions.rect = QRect(0, 0, width, height);
-    frameOptions.lineWidth = dpiScaled(4.);
-
-    drawFrameWindow(frameOptions, &painter);
+    drawTitlebarWindow(makeTitleBarOptions(window), &painter);
 
     painter.end();
 
@@ -452,48 +447,6 @@ void QWasmCompositor::drawWindowDecorations(QOpenGLTextureBlitter *blitter, QWas
                     image.constScanLine(0));
 
     blit(blitter, screen, &texture, QRect(window->windowFrameGeometry().topLeft(), QSize(width, height)));
-}
-
-void QWasmCompositor::drawFrameWindow(QWasmFrameOptions options, QPainter *painter)
-{
-    int x = options.rect.x();
-    int y = options.rect.y();
-    int w = options.rect.width();
-    int h = options.rect.height();
-    const QColor &c1 = options.palette.light().color();
-    const QColor &c2 = options.palette.shadow().color();
-    const QColor &c3 = options.palette.midlight().color();
-    const QColor &c4 = options.palette.dark().color();
-    const QBrush *fill = 0;
-
-    const qreal devicePixelRatio = painter->device()->devicePixelRatioF();
-    if (!qFuzzyCompare(devicePixelRatio, qreal(1))) {
-        const qreal inverseScale = qreal(1) / devicePixelRatio;
-        painter->scale(inverseScale, inverseScale);
-        x = qRound(devicePixelRatio * x);
-        y = qRound(devicePixelRatio * y);
-        w = qRound(devicePixelRatio * w);
-        h = qRound(devicePixelRatio * h);
-    }
-
-    QPen oldPen = painter->pen();
-    QPoint a[3] = { QPoint(x, y+h-2), QPoint(x, y), QPoint(x+w-2, y) };
-    painter->setPen(c1);
-    painter->drawPolyline(a, 3);
-    QPoint b[3] = { QPoint(x, y+h-1), QPoint(x+w-1, y+h-1), QPoint(x+w-1, y) };
-    painter->setPen(c2);
-    painter->drawPolyline(b, 3);
-    if (w > 4 && h > 4) {
-        QPoint c[3] = { QPoint(x+1, y+h-3), QPoint(x+1, y+1), QPoint(x+w-3, y+1) };
-        painter->setPen(c3);
-        painter->drawPolyline(c, 3);
-        QPoint d[3] = { QPoint(x+1, y+h-2), QPoint(x+w-2, y+h-2), QPoint(x+w-2, y+1) };
-        painter->setPen(c4);
-        painter->drawPolyline(d, 3);
-        if (fill)
-            painter->fillRect(QRect(x+2, y+2, w-4, h-4), *fill);
-    }
-    painter->setPen(oldPen);
 }
 
 //from commonstyle.cpp
@@ -537,42 +490,42 @@ void QWasmCompositor::drawTitlebarWindow(QWasmTitleBarOptions tb, QPainter *pain
 {
     QRect ir;
     if (tb.subControls.testFlag(SC_TitleBarLabel)) {
-        QColor left = tb.palette.highlight().color();
-        QColor right = tb.palette.base().color();
-
-        QBrush fillBrush(left);
-        if (left != right) {
-            QPoint p1(tb.rect.x(), tb.rect.top() + tb.rect.height()/2);
-            QPoint p2(tb.rect.right(), tb.rect.top() + tb.rect.height()/2);
-            QLinearGradient lg(p1, p2);
-            lg.setColorAt(0, left);
-            lg.setColorAt(1, right);
-            fillBrush = lg;
-        }
-
-        painter->fillRect(tb.rect, fillBrush);
-        ir = titlebarRect(tb, SC_TitleBarLabel);
-        painter->setPen(tb.palette.highlightedText().color());
-        painter->drawText(ir.x() + 2, ir.y(), ir.width() - 2, ir.height(),
-                          Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, tb.titleBarOptionsString);
+        const bool active = tb.palette.currentColorGroup() == QPalette::Active;
+        painter->save();
+        QFont font = painter->font();
+        font.setWeight(QFont::DemiBold);
+        painter->setFont(font);
+        painter->setPen(active ? QColor(41, 52, 66) : QColor(101, 114, 135));
+        ir = titlebarRect(tb, SC_TitleBarLabel).adjusted(4, 0, -4, 0);
+        const QString title = QFontMetrics(font).elidedText(tb.titleBarOptionsString, Qt::ElideRight, ir.width());
+        painter->drawText(ir, Qt::AlignLeading | Qt::AlignVCenter | Qt::TextSingleLine, title);
+        painter->restore();
     } // SC_TitleBarLabel
 
-    bool down = false;
     QPixmap pixmap;
 
     if (tb.subControls.testFlag(SC_TitleBarCloseButton)
             && tb.flags & Qt::WindowSystemMenuHint) {
         ir = titlebarRect(tb, SC_TitleBarCloseButton);
-        down = tb.subControls & SC_TitleBarCloseButton && (tb.state & State_Sunken);
-        pixmap = cachedPixmapFromXPM(qt_close_xpm).scaled(QSize(10, 10));
-        drawItemPixmap(painter, ir, Qt::AlignCenter, pixmap);
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        if (tb.pressed.testFlag(SC_TitleBarCloseButton)) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(233, 240, 253));
+            painter->drawRoundedRect(ir, 4, 4);
+        }
+        const QPoint center = ir.center();
+        const int radius = qMax(3, dpiScaled(4));
+        painter->setPen(QPen(QColor(70, 83, 102), 1.5, Qt::SolidLine, Qt::RoundCap));
+        painter->drawLine(center + QPoint(-radius, -radius), center + QPoint(radius, radius));
+        painter->drawLine(center + QPoint(-radius, radius), center + QPoint(radius, -radius));
+        painter->restore();
     } //SC_TitleBarCloseButton
 
     if (tb.subControls.testFlag(SC_TitleBarMaxButton)
             && tb.flags & Qt::WindowMaximizeButtonHint
             && !(tb.state & Qt::WindowMaximized)) {
         ir = titlebarRect(tb, SC_TitleBarMaxButton);
-        down = tb.subControls & SC_TitleBarMaxButton && (tb.state & State_Sunken);
         pixmap = cachedPixmapFromXPM(qt_maximize_xpm).scaled(QSize(10, 10));
         drawItemPixmap(painter, ir, Qt::AlignCenter, pixmap);
     } //SC_TitleBarMaxButton
@@ -585,7 +538,6 @@ void QWasmCompositor::drawTitlebarWindow(QWasmTitleBarOptions tb, QPainter *pain
 
     if (drawNormalButton) {
         ir = titlebarRect(tb, SC_TitleBarNormalButton);
-        down = tb.subControls & SC_TitleBarNormalButton && (tb.state & State_Sunken);
         pixmap = cachedPixmapFromXPM(qt_normalizeup_xpm).scaled( QSize(10, 10));
 
         drawItemPixmap(painter, ir, Qt::AlignCenter, pixmap);

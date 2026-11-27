@@ -92,13 +92,9 @@ public:
         QPalette palette;
         QString titleBarOptionsString;
         QWasmCompositor::SubControls subControls;
+        QWasmCompositor::SubControls pressed;
     };
 
-    struct QWasmFrameOptions {
-        QRect rect;
-        int lineWidth;
-        QPalette palette;
-    };
 
     void setEnabled(bool enabled);
 
@@ -155,7 +151,6 @@ private:
 
     static QPalette makeWindowPalette();
 
-    void drawFrameWindow(QWasmFrameOptions options, QPainter *painter);
     void drawTitlebarWindow(QWasmTitleBarOptions options, QPainter *painter);
     void drawShadePanel(QWasmTitleBarOptions options, QPainter *painter);
     void drawItemPixmap(QPainter *painter, const QRect &rect,
